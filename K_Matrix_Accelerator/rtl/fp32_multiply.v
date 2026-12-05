@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // FP32 multiplier for finite normalized operands and signed zero.
 // Round-to-nearest, ties-to-even. Subnormal operands/results and NaN/Inf
 // are intentionally outside this project's supported numeric domain.
