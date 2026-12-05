@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // 4x4 RBF covariance-matrix engine for Nexys A7 UART demonstration.
 // UART: 8-N-1, little-endian FP32.
 // RX packet: X[4x4] row-major (16 words), Z[4x4] row-major (16 words),
