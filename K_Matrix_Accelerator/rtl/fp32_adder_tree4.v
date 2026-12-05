@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // Four-input positive FP32 adder tree.
 // Inputs are expected to be non-negative finite FP32 values or zero.
 module fp32_adder_tree4 (
