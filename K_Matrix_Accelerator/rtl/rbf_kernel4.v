@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // One four-feature RBF kernel element.
 // K(x,z) = variance * exp(kernel_scale * sum((x_j-z_j)^2)).
 // kernel_scale is supplied at runtime (normally -1/(2*l^2)).
