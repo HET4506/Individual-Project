@@ -35,14 +35,16 @@ module fp32_multiply (
         end else begin
             product = sig_a * sig_b;
             if (product[47]) begin
-                exp_calc = a[30:23] + b[30:23] - 126;
+                exp_calc = a[30:23];
+                exp_calc = exp_calc + b[30:23] - 126;
                 exponent_work = exp_calc;
                 rounded_sig = {1'b0, product[47:24]};
                 guard_bit = product[23];
                 round_bit = product[22];
                 sticky_bit = |product[21:0];
             end else begin
-                exp_calc = a[30:23] + b[30:23] - 127;
+                exp_calc = a[30:23];
+                exp_calc = exp_calc + b[30:23] - 127;
                 exponent_work = exp_calc;
                 rounded_sig = {1'b0, product[46:23]};
                 guard_bit = product[22];
