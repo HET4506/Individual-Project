@@ -7,7 +7,12 @@
 // TX packet: K[4x4] row-major (16 words) = 64 bytes.
 // kernel_scale is normally -1/(2*l*l); signal_variance is sigma_f squared.
 module k_matrix_uart_top #(
-    parameter integer CLKS_PER_BIT = 868
+    parameter integer CLKS_PER_BIT = 868,
+    // Clock cycles the combinational kernel datapath is given to settle
+    // before its result is captured. The datapath (sub -> square -> adder
+    // tree -> multiply -> exp LUT -> multiply) is far longer than one 10 ns
+    // clock period, so it must not be sampled every cycle.
+    parameter integer SETTLE_CYCLES = 64
 )(
     input  wire clk,
     input  wire rst,
@@ -35,6 +40,7 @@ module k_matrix_uart_top #(
     reg [1:0] byte_index;
     reg [5:0] input_word_count; // 0..33
     reg [4:0] compute_index;    // 0..15
+    reg [7:0] settle_count;     // 0..SETTLE_CYCLES-1
     reg [4:0] output_word_index;// 0..15
     reg [1:0] output_byte_index;
 
@@ -73,6 +79,7 @@ module k_matrix_uart_top #(
             byte_index <= 0;
             input_word_count <= 0;
             compute_index <= 0;
+            settle_count <= 0;
             output_word_index <= 0;
             output_byte_index <= 0;
             tx_byte <= 0;
@@ -101,6 +108,7 @@ module k_matrix_uart_top #(
                             if (input_word_count == 6'd33) begin
                                 input_word_count <= 0;
                                 compute_index <= 0;
+                                settle_count <= 0;
                                 state <= COMPUTE;
                             end else begin
                                 input_word_count <= input_word_count + 1'b1;
@@ -112,15 +120,22 @@ module k_matrix_uart_top #(
                 end
 
                 COMPUTE: begin
-                    // One matrix element is captured per clock. The kernel
-                    // datapath is combinational and uses the selected X/Z rows.
-                    k_mem[compute_index[3:0]] <= kernel_result;
-                    if (compute_index == 5'd15) begin
-                        output_word_index <= 0;
-                        output_byte_index <= 0;
-                        state <= TX_LAUNCH;
+                    // The kernel datapath is combinational and selected by
+                    // compute_index. Hold compute_index steady for
+                    // SETTLE_CYCLES clocks so the result is valid, then
+                    // capture one element and advance.
+                    if (settle_count == SETTLE_CYCLES-1) begin
+                        settle_count <= 0;
+                        k_mem[compute_index[3:0]] <= kernel_result;
+                        if (compute_index == 5'd15) begin
+                            output_word_index <= 0;
+                            output_byte_index <= 0;
+                            state <= TX_LAUNCH;
+                        end else begin
+                            compute_index <= compute_index + 1'b1;
+                        end
                     end else begin
-                        compute_index <= compute_index + 1'b1;
+                        settle_count <= settle_count + 1'b1;
                     end
                 end
 
