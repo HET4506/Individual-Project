@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RBF Kernel | FPGA Monitor</title>
+<style>
+:root{color-scheme:light;--bg:#f5f7fa;--paper:#fff;--ink:#172033;--muted:#667085;--line:#e4e8ef;--soft:#f8fafc;--blue:#315b83;--blue2:#244665;--green:#26734d;--red:#a33a36;--shadow:0 8px 24px rgba(20,35,55,.045)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.shell{max-width:1160px;margin:0 auto;padding:34px 24px 52px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:26px}
+.eyebrow{color:var(--blue);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}h1{margin:5px 0;font-size:clamp(25px,4vw,34px);letter-spacing:-.035em;font-weight:680}.sub{color:var(--muted);max-width:670px}.chip{border:1px solid var(--line);border-radius:999px;background:white;color:#465467;padding:7px 11px;white-space:nowrap;font-size:12px}
+.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(310px,.85fr);gap:18px;align-items:start}.stack{display:grid;gap:18px}.card{background:var(--paper);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);padding:19px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}h2{margin:0;font-size:16px;letter-spacing:-.015em}.hint{color:var(--muted);font-size:12px}
+.matrices{display:grid;grid-template-columns:1fr 1fr;gap:16px}.matrix-title{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.matrix-title strong{font-size:13px}.matrix-title span{color:var(--muted);font-size:11px}
+table{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed}td,th{text-align:center}th{color:var(--muted);font-size:10px;font-weight:600}td input{width:100%;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--soft);padding:8px 3px;color:var(--ink);font:12px ui-monospace,Menlo,monospace;text-align:center;outline:none}td input:focus,select:focus{border-color:#8ba8c2;box-shadow:0 0 0 3px rgba(49,91,131,.09)}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}button,select{font:inherit}button{border:1px solid var(--line);background:#fff;color:#344054;padding:8px 11px;border-radius:7px;cursor:pointer;font-size:12px;font-weight:600}button:hover{background:#f8fafc}button.primary{color:white;background:var(--blue);border-color:var(--blue);padding:10px 16px}button.primary:hover{background:var(--blue2)}button:disabled{opacity:.55;cursor:wait}
+.controls{display:grid;grid-template-columns:1fr 130px;gap:10px}label{display:block;color:#475467;font-size:11px;font-weight:650;margin-bottom:5px}select{width:100%;border:1px solid var(--line);border-radius:7px;background:white;color:var(--ink);padding:9px 10px}
+.run-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px}.status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;min-width:0}.dot{width:8px;height:8px;border-radius:50%;background:#98a2b3;flex:0 0 auto}.dot.good{background:var(--green)}.dot.bad{background:var(--red)}
+.notice{display:none;margin-top:12px;padding:10px 12px;border-radius:8px;font-size:12px}.notice.error{display:block;color:var(--red);background:#fff1f0}.notice.info{display:block;color:#42536a;background:#f0f4f8}
+.result-empty{color:var(--muted);font-size:12px;padding:15px 0 4px}.result-table{border-spacing:5px;margin-top:4px}.result-table td{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:9px 3px;font:12px ui-monospace,Menlo,monospace}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}.metric{border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:10px}.metric span{display:block;color:var(--muted);font-size:10px}.metric strong{display:block;margin-top:2px;font:600 15px ui-monospace,Menlo,monospace}
+.footnote{margin-top:16px;color:var(--muted);font-size:11px}.section-rule{border:0;border-top:1px solid var(--line);margin:16px 0}.secondary-result{margin-top:14px}.secondary-result summary{cursor:pointer;color:var(--blue);font-size:12px;font-weight:650}
+@media(max-width:850px){.layout{grid-template-columns:1fr}}@media(max-width:560px){.shell{padding:22px 13px 36px}header{display:block}.chip{display:inline-block;margin-top:12px}.matrices{grid-template-columns:1fr}.card{padding:15px}.run-row{align-items:stretch;flex-direction:column}.run-row button{width:100%}}
+</style></head>
+<body><main class="shell">
+<header><div><div class="eyebrow">Hardware demonstration · Nexys A7</div><h1>RBF covariance monitor</h1><div class="sub">Configure input and inducing-point vectors, send FP32 data over UART, and inspect the covariance matrix returned by the FPGA.</div></div><div class="chip">4 features · 4 × 4 matrices · UART 8-N-1</div></header>
+<div class="layout"><section class="stack">
+<div class="card"><div class="card-head"><h2>Input configuration</h2><span class="hint">Rounded to FP32 before transmission</span></div>
+<div class="matrices"><div><div class="matrix-title"><strong>Input matrix X</strong><span>4 vectors × 4 features</span></div><div id="x-matrix"></div></div>
+<div><div class="matrix-title"><strong>Inducing matrix Z</strong><span>4 points × 4 features</span></div><div id="z-matrix"></div></div></div>
+<div class="toolbar"><button id="example-btn">Load example data</button><button id="random-btn">Generate sample</button><button id="clear-btn">Clear values</button></div></div>
+<div class="card"><div class="card-head"><h2>FPGA connection</h2><span class="hint">Local serial connection</span></div>
+<div class="controls"><div><label for="port">Serial port</label><select id="port"><option value="">Select a port</option></select></div><div><label for="baud">Baud rate</label><select id="baud"><option value="115200" selected>115200</option><option value="57600">57600</option><option value="38400">38400</option><option value="9600">9600</option></select></div></div>
+<div class="toolbar"><button id="refresh-btn">Refresh ports</button></div>
+<div class="run-row"><div class="status"><span class="dot" id="status-dot"></span><span id="status-text">Waiting for connection</span></div><button class="primary" id="run-btn">Send to FPGA &amp; calculate</button></div>
+<div id="notice" class="notice"></div><div class="footnote">Transfer: 128 bytes sent (X then Z) · 64 bytes expected (K). The FPGA clock divider and UART settings must match.</div></div>
+</section><aside class="stack">
+<div class="card"><div class="card-head"><h2>Covariance output K</h2><span class="hint">FPGA result · 4 × 4</span></div>
+<div id="result" class="result-empty">No result received yet. Configure the matrices and start a transfer.</div>
+<div id="metrics" class="metrics" hidden><div class="metric"><span>Maximum absolute error</span><strong id="max-error">—</strong></div><div class="metric"><span>UART transfer</span><strong id="transfer-size">—</strong></div></div>
+<div class="toolbar" id="result-actions" hidden><button id="download-btn">Download K as CSV</button></div>
+<details class="secondary-result" id="reference-details" hidden><summary>Show Python reference matrix</summary><div id="reference"></div></details>
+<div class="footnote">Reference formula: K(i,j) = exp(−0.5 × Σf (X(i,f) − Z(j,f))²). FPGA output is compared with the Python result.</div></div>
+<div class="card"><div class="card-head"><h2>Transaction overview</h2><span class="hint">4 × 4 host protocol</span></div>
+<div class="metrics"><div class="metric"><span>Input vectors</span><strong>4 × 4</strong></div><div class="metric"><span>Inducing points</span><strong>4 × 4</strong></div><div class="metric"><span>Kernel evaluations</span><strong>16</strong></div><div class="metric"><span>Data format</span><strong>FP32 LE</strong></div></div>
+<hr class="section-rule"><div class="hint">Fixed-length raw binary protocol: no packet header, checksum, acknowledgement or automatic retransmission in this prototype.</div></div>
+</aside></div></main>
+<script>
+const defaultsX=[[0,0,0,0],[1,0,0,0],[0,1,0,0],[0,0,1,0]];
+const defaultsZ=[[0,0,0,0],[0,0,0,1],[0,0,1,0],[0,1,0,0]];
+let lastResult=null;
+function buildMatrix(id,values){const host=document.getElementById(id),name=id==="x-matrix"?"x":"z",table=document.createElement("table");let html="<thead><tr><th></th><th>f₀</th><th>f₁</th><th>f₂</th><th>f₃</th></tr></thead><tbody>";
+for(let r=0;r<4;r++){html+="<tr><th>"+name.toUpperCase()+r+"</th>";for(let c=0;c<4;c++){const v=values&&values[r]?values[r][c]:0;html+='<td><input type="number" step="any" value="'+v+'" aria-label="'+name.toUpperCase()+" row "+(r+1)+" feature "+(c+1)+'" data-matrix="'+name+'" data-row="'+r+'" data-col="'+c+'"></td>';}html+="</tr>";}table.innerHTML=html+"</tbody>";host.replaceChildren(table);}
+function readMatrix(name){const inputs=[...document.querySelectorAll('input[data-matrix="'+name+'"]')],m=Array.from({length:4},()=>Array(4).fill(0));for(const el of inputs){if(el.value.trim()===""||!Number.isFinite(Number(el.value)))throw new Error(name.toUpperCase()+" contains an empty or invalid value.");m[Number(el.dataset.row)][Number(el.dataset.col)]=Number(el.value);}return m;}
+function setStatus(t,mode){document.getElementById("status-text").textContent=t;document.getElementById("status-dot").className="dot"+(mode?" "+mode:"");}
+function showNotice(t,kind){const el=document.getElementById("notice");el.textContent=t;el.className="notice "+kind;}
+function renderMatrix(matrix,id){const table=document.createElement("table");table.className="result-table";let html="<thead><tr><th></th><th>Z₀</th><th>Z₁</th><th>Z₂</th><th>Z₃</th></tr></thead><tbody>";matrix.forEach((row,r)=>{html+="<tr><th>X"+r+"</th>"+row.map(v=>"<td>"+Number(v).toFixed(6)+"</td>").join("")+"</tr>";});table.innerHTML=html+"</tbody>";document.getElementById(id).replaceChildren(table);}
+async function refreshPorts(){const select=document.getElementById("port"),previous=select.value;select.innerHTML='<option value="">Select a port</option>';try{const response=await fetch("/api/ports"),data=await response.json();if(!response.ok)throw new Error(data.error||"Could not list serial ports.");data.ports.forEach(p=>{const o=document.createElement("option");o.value=p.device;o.textContent=p.device+" — "+p.description;select.append(o);});if([...select.options].some(o=>o.value===previous))select.value=previous;setStatus(data.ports.length?"Serial ports ready":"No serial ports detected");}catch(e){showNotice(e.message,"error");setStatus("Port scan failed","bad");}}
+async function runOnFpga(){const button=document.getElementById("run-btn");button.disabled=true;lastResult=null;document.getElementById("metrics").hidden=true;document.getElementById("result-actions").hidden=true;document.getElementById("reference-details").hidden=true;
+try{const x=readMatrix("x"),z=readMatrix("z"),port=document.getElementById("port").value;if(!port)throw new Error("Select the Nexys A7 serial port first.");setStatus("Sending matrices; waiting for FPGA…");showNotice("Transaction in progress. Do not disconnect or reset the board.","info");
+const response=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({x:x,z:z,port:port,baud:Number(document.getElementById("baud").value),timeout:25})});const data=await response.json();if(!response.ok)throw new Error(data.error||"FPGA transaction failed.");
+lastResult=data.k;renderMatrix(data.k,"result");renderMatrix(data.reference,"reference");document.getElementById("max-error").textContent=data.max_absolute_error.toExponential(3);document.getElementById("transfer-size").textContent=data.bytes_sent+" / "+data.bytes_received+" B";document.getElementById("metrics").hidden=false;document.getElementById("result-actions").hidden=false;document.getElementById("reference-details").hidden=false;setStatus("FPGA transaction completed","good");showNotice("Received all 16 covariance values. Compare the FPGA output with the Python reference below.","info");
+}catch(e){setStatus("Transaction failed","bad");showNotice(e.message,"error");}finally{button.disabled=false;}}
+document.getElementById("example-btn").addEventListener("click",()=>{buildMatrix("x-matrix",defaultsX);buildMatrix("z-matrix",defaultsZ);});
+document.getElementById("random-btn").addEventListener("click",()=>{const make=()=>Array.from({length:4},()=>Array.from({length:4},()=>Number((Math.random()*2-1).toFixed(3))));buildMatrix("x-matrix",make());buildMatrix("z-matrix",make());});
+document.getElementById("clear-btn").addEventListener("click",()=>{const zero=Array.from({length:4},()=>[0,0,0,0]);buildMatrix("x-matrix",zero);buildMatrix("z-matrix",zero);});
+document.getElementById("refresh-btn").addEventListener("click",refreshPorts);document.getElementById("run-btn").addEventListener("click",runOnFpga);
+document.getElementById("download-btn").addEventListener("click",()=>{if(!lastResult)return;const csv=lastResult.map(row=>row.join(",")).join("\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv"})),a=document.createElement("a");a.href=url;a.download="covariance_matrix_fpga.csv";a.click();URL.revokeObjectURL(url);});
+buildMatrix("x-matrix",defaultsX);buildMatrix("z-matrix",defaultsZ);refreshPorts();
+</script></body></html>
