@@ -1,54 +1,44 @@
-// Board-independent UART-controlled 16x5 RBF K-matrix engine.
-// Protocol (8-N-1, raw binary, little-endian FP32):
-//   Host sends 64 X words in row-major order, then 20 Z words row-major.
-//   FPGA returns 80 K words in row-major order.
-// No header, checksum, flow control or command packet in this first version.
-// Host must send exactly 336 input bytes, then wait for 320 output bytes.
+// 4x4 RBF covariance-matrix engine for Nexys A7 UART demonstration.
+// UART: 8-N-1, little-endian FP32.
+// RX packet: X[4x4] row-major (16 words), Z[4x4] row-major (16 words),
+//            kernel_scale (1 word), signal_variance (1 word) = 136 bytes.
+// TX packet: K[4x4] row-major (16 words) = 64 bytes.
+// kernel_scale is normally -1/(2*l*l); signal_variance is sigma_f squared.
 module k_matrix_uart_top #(
     parameter integer CLKS_PER_BIT = 868
 )(
-    input wire clk,
-    input wire rst,
-    input wire uart_rx_pin,
+    input  wire clk,
+    input  wire rst,
+    input  wire uart_rx_pin,
     output wire uart_tx_pin,
-    output reg done,
+    output reg  done,
     output wire busy
 );
     localparam [2:0] RX_LOAD=3'd0, COMPUTE=3'd1,
                      TX_LAUNCH=3'd2, TX_WAIT=3'd3, FINISHED=3'd4;
-
     reg [2:0] state;
+
     wire [7:0] rx_byte;
     wire rx_valid;
     reg [7:0] tx_byte;
     reg tx_start;
     wire tx_busy, tx_done;
 
-    // Feature-banked storage: each feature lane has its own row array.
-    reg [31:0] x0_mem [0:15];
-    reg [31:0] x1_mem [0:15];
-    reg [31:0] x2_mem [0:15];
-    reg [31:0] x3_mem [0:15];
-    reg [31:0] z0_mem [0:4];
-    reg [31:0] z1_mem [0:4];
-    reg [31:0] z2_mem [0:4];
-    reg [31:0] z3_mem [0:4];
-    reg [31:0] k_mem  [0:79];
-
+    reg [31:0] x_mem [0:15];
+    reg [31:0] z_mem [0:15];
+    reg [31:0] k_mem [0:15];
     reg [31:0] word_shift;
+    reg [31:0] kernel_scale;
+    reg [31:0] signal_variance;
     reg [1:0] byte_index;
-    reg [6:0] input_word_count; // 0..83
-    reg [3:0] x_row;
-    reg [2:0] z_row;
-    reg [4:0] x_index;
-    reg [2:0] z_index;
-    reg [4:0] output_row;
-    reg [2:0] output_col;
-    reg [6:0] output_word_index;
+    reg [5:0] input_word_count; // 0..33
+    reg [4:0] compute_index;    // 0..15
+    reg [4:0] output_word_index;// 0..15
     reg [1:0] output_byte_index;
 
     wire [31:0] kernel_result;
-    wire [3:0] unused_dummy;
+    wire [3:0] x_base = {compute_index[3:2], 2'b00};
+    wire [3:0] z_base = {compute_index[1:0], 2'b00};
 
     uart_rx #(.CLKS_PER_BIT(CLKS_PER_BIT)) receiver (
         .clk(clk), .rst(rst), .serial_in(uart_rx_pin),
@@ -64,10 +54,11 @@ module k_matrix_uart_top #(
                   (byte_index != 0);
 
     rbf_kernel4 kernel (
-        .x0(x0_mem[x_index]), .x1(x1_mem[x_index]),
-        .x2(x2_mem[x_index]), .x3(x3_mem[x_index]),
-        .z0(z0_mem[z_index]), .z1(z1_mem[z_index]),
-        .z2(z2_mem[z_index]), .z3(z3_mem[z_index]),
+        .x0(x_mem[x_base]), .x1(x_mem[x_base + 1'b1]),
+        .x2(x_mem[x_base + 2'd2]), .x3(x_mem[x_base + 2'd3]),
+        .z0(z_mem[z_base]), .z1(z_mem[z_base + 1'b1]),
+        .z2(z_mem[z_base + 2'd2]), .z3(z_mem[z_base + 2'd3]),
+        .kernel_scale(kernel_scale), .signal_variance(signal_variance),
         .k(kernel_result)
     );
 
@@ -75,10 +66,11 @@ module k_matrix_uart_top #(
         if (rst) begin
             state <= RX_LOAD;
             word_shift <= 0;
+            kernel_scale <= 32'hBF000000; // reset default -0.5
+            signal_variance <= 32'h3F800000; // reset default 1.0
             byte_index <= 0;
             input_word_count <= 0;
-            x_index <= 0;
-            z_index <= 0;
+            compute_index <= 0;
             output_word_index <= 0;
             output_byte_index <= 0;
             tx_byte <= 0;
@@ -87,61 +79,53 @@ module k_matrix_uart_top #(
         end else begin
             tx_start <= 0;
             done <= 0;
-
             case (state)
                 RX_LOAD: begin
                     if (rx_valid) begin
                         word_shift[byte_index*8 +: 8] <= rx_byte;
                         if (byte_index == 2'd3) begin
                             byte_index <= 0;
-                            if (input_word_count < 7'd64) begin
-                                x_row = input_word_count[5:2];
-                                case (input_word_count[1:0])
-                                    2'd0: x0_mem[x_row] <= {rx_byte, word_shift[23:0]};
-                                    2'd1: x1_mem[x_row] <= {rx_byte, word_shift[23:0]};
-                                    2'd2: x2_mem[x_row] <= {rx_byte, word_shift[23:0]};
-                                    2'd3: x3_mem[x_row] <= {rx_byte, word_shift[23:0]};
-                                endcase
-                            end else begin
-                                z_row = (input_word_count - 7'd64) >> 2;
-                                case (input_word_count[1:0])
-                                    2'd0: z0_mem[z_row] <= {rx_byte, word_shift[23:0]};
-                                    2'd1: z1_mem[z_row] <= {rx_byte, word_shift[23:0]};
-                                    2'd2: z2_mem[z_row] <= {rx_byte, word_shift[23:0]};
-                                    2'd3: z3_mem[z_row] <= {rx_byte, word_shift[23:0]};
-                                endcase
-                            end
-
-                            if (input_word_count == 7'd83) begin
+                            case (input_word_count)
+                                0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15:
+                                    x_mem[input_word_count[3:0]] <=
+                                        {rx_byte, word_shift[23:0]};
+                                16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31:
+                                    z_mem[input_word_count[3:0]] <=
+                                        {rx_byte, word_shift[23:0]};
+                                32: kernel_scale <= {rx_byte, word_shift[23:0]};
+                                33: signal_variance <= {rx_byte, word_shift[23:0]};
+                                default: ;
+                            endcase
+                            if (input_word_count == 6'd33) begin
                                 input_word_count <= 0;
-                                x_index <= 0;
-                                z_index <= 0;
+                                compute_index <= 0;
                                 state <= COMPUTE;
-                            end else
+                            end else begin
                                 input_word_count <= input_word_count + 1'b1;
-                        end else
+                            end
+                        end else begin
                             byte_index <= byte_index + 1'b1;
+                        end
                     end
                 end
 
                 COMPUTE: begin
-                    // One combinational kernel result is captured per clock.
-                    k_mem[(x_index * 5) + z_index] <= kernel_result;
-                    if (z_index == 3'd4) begin
-                        z_index <= 0;
-                        if (x_index == 5'd15) begin
-                            output_word_index <= 0;
-                            output_byte_index <= 0;
-                            state <= TX_LAUNCH;
-                        end else
-                            x_index <= x_index + 1'b1;
-                    end else
-                        z_index <= z_index + 1'b1;
+                    // One matrix element is captured per clock. The kernel
+                    // datapath is combinational and uses the selected X/Z rows.
+                    k_mem[compute_index[3:0]] <= kernel_result;
+                    if (compute_index == 5'd15) begin
+                        output_word_index <= 0;
+                        output_byte_index <= 0;
+                        state <= TX_LAUNCH;
+                    end else begin
+                        compute_index <= compute_index + 1'b1;
+                    end
                 end
 
                 TX_LAUNCH: begin
                     if (!tx_busy) begin
-                        tx_byte <= k_mem[output_word_index][output_byte_index*8 +: 8];
+                        tx_byte <= k_mem[output_word_index[3:0]]
+                                   [output_byte_index*8 +: 8];
                         tx_start <= 1'b1;
                         state <= TX_WAIT;
                     end
@@ -151,7 +135,7 @@ module k_matrix_uart_top #(
                     if (tx_done) begin
                         if (output_byte_index == 2'd3) begin
                             output_byte_index <= 0;
-                            if (output_word_index == 7'd79) begin
+                            if (output_word_index == 5'd15) begin
                                 state <= FINISHED;
                             end else begin
                                 output_word_index <= output_word_index + 1'b1;
@@ -166,12 +150,10 @@ module k_matrix_uart_top #(
 
                 FINISHED: begin
                     done <= 1'b1;
-                    // Return to receive state after the one-cycle done pulse.
                     state <= RX_LOAD;
                     input_word_count <= 0;
                     byte_index <= 0;
                 end
-
                 default: state <= RX_LOAD;
             endcase
         end
