@@ -1,6 +1,6 @@
 # RBF kernel waveform demonstration
 
-This testbench is intended for a clear, poster-friendly waveform of the **single 4-feature RBF kernel datapath**. It does not exercise the UART or the full matrix controller.
+This testbench demonstrates one evaluation of the **single 4-feature RBF kernel datapath**. It does not exercise the UART or the full matrix controller.
 
 ## Files
 
@@ -30,9 +30,7 @@ vvp sim_rbf_wave
 
 The simulation writes `rbf_kernel4_demo.vcd` in the current working directory. Open it with Surfer.
 
-## Signals to add to the waveform
-
-The testbench promotes the internal DUT nets to top-level testbench signals, so they are easy to find:
+## Signals to inspect
 
 1. Inputs: `x0..x3`, `z0..z3`
 2. Parallel subtractors: `diff0..diff3`
@@ -42,33 +40,34 @@ The testbench promotes the internal DUT nets to top-level testbench signals, so 
 6. Exponential LUT output: `k`
 7. Scenario marker: `test_case`
 
-All arithmetic values are 32-bit IEEE-754 FP32 bit patterns. In Surfer, select hexadecimal display for these buses to match the expected values below. Where supported, also add a floating-point interpretation for readability.
+All arithmetic buses are IEEE-754 FP32 bit patterns. In Surfer, use hexadecimal display; where supported, add an FP32 interpretation.
 
-## Three easy-to-explain scenarios
+## Three test scenarios
 
-| Scenario | Differences | Squares | Distance | Exponent | Expected K |
-|---|---|---|---|---|---|
-| Identical vectors | 0, 0, 0, 0 | 0, 0, 0, 0 | 0 | −0 | 1.0 |
-| Four +1 differences | 1, 1, 1, 1 | 1, 1, 1, 1 | 4 | −2 | ≈0.135335 |
-| Four −1 differences | −1, −1, −1, −1 | 1, 1, 1, 1 | 4 | −2 | ≈0.135335 |
+| Scenario | Differences | Squares | Distance | Exponent | LUT output |
+|---|---|---|---:|---:|---:|
+| Identical vectors | 0, 0, 0, 0 | 0, 0, 0, 0 | 0 | −0 | `3F800000` = 1.0 |
+| Unequal differences | 1, 0.5, 1.5, 0.25 | 1, 0.25, 2.25, 0.0625 | 3.5625 | −1.78125 | `3E2C7841` ≈ 0.168427 |
+| Negative unit differences | −1, −1, −1, −1 | 1, 1, 1, 1 | 4 | −2 | `3E0A9555` ≈ 0.135335 |
 
-Useful FP32 hexadecimal values:
+### Test case 2: exact stage values
 
-- 0.0 = `00000000`
-- 1.0 = `3F800000`
-- 4.0 = `40800000`
-- −2.0 = `C0000000`
-- exp(−2) LUT result = `3E0A9555`
+- Differences: `3F800000 3F000000 3FC00000 3E800000`
+- Squares: `3F800000 3E800000 40100000 3D800000`
+- Distance: `40640000` = 3.5625
+- Exponent: `BFE40000` = −1.78125
+- LUT address: `floor(1.78125 × 32) = 57`
+- LUT output: `3E2C7841` ≈ 0.168427
 
-## How to explain the waveform
+The exponential LUT uses a 1/32 input grid and no interpolation. Since −1.78125 lies exactly on that grid, address 57 is selected.
 
-For the second scenario, explain the datapath from left to right:
+## How to explain the datapath
 
 1. Four feature pairs are presented simultaneously.
-2. Four subtractors calculate the feature differences in parallel.
-3. Four squaring units calculate the squared differences in parallel.
-4. The adder tree adds the four squared values to obtain the squared Euclidean distance.
+2. Four subtractors calculate feature differences in parallel.
+3. Four squaring units calculate squared differences in parallel.
+4. The adder tree sums the four squared values to obtain squared Euclidean distance.
 5. The scaler multiplies the distance by −0.5.
 6. The exponential LUT approximates the exponential and produces the kernel value.
 
-This DUT is combinational: there is no clock, pipeline latency, or valid/ready handshake in this single-kernel test. The testbench holds each scenario long enough to inspect the settled signals. This waveform demonstrates the arithmetic datapath, not the UART-controlled 4×4 matrix engine or on-board FPGA operation.
+This DUT is combinational: there is no clock, pipeline latency, or valid/ready handshake. The testbench holds each scenario long enough to inspect the settled signals. It demonstrates the arithmetic datapath, not the UART-controlled 4×4 matrix engine or on-board FPGA operation.
