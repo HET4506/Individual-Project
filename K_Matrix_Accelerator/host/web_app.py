@@ -13,7 +13,7 @@ except ImportError:
 
 app = Flask(__name__)
 N = 4
-INPUT_BYTES = 128
+INPUT_BYTES = 136
 OUTPUT_BYTES = 64
 
 def checked_matrix(value, label):
@@ -40,8 +40,18 @@ def checked_matrix(value, label):
 def pack_matrix(matrix):
     return b"".join(struct.pack("<f", v) for row in matrix for v in row)
 
-def reference_kernel(x, z):
-    return [[math.exp(-0.5 * sum((x[i][f] - z[j][f]) ** 2 for f in range(N)))
+def checked_scalar(value, label):
+    try:
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError()
+        return struct.unpack("<f", struct.pack("<f", number))[0]
+    except (TypeError, ValueError, OverflowError, struct.error):
+        raise ValueError(f"{label} must be a finite FP32 number.")
+
+def reference_kernel(x, z, kernel_scale, signal_variance):
+    return [[signal_variance * math.exp(kernel_scale *
+             sum((x[i][f] - z[j][f]) ** 2 for f in range(N)))
              for j in range(N)] for i in range(N)]
 
 @app.get("/")
@@ -70,10 +80,15 @@ def run():
             raise ValueError("Invalid baud rate or timeout.")
         x = checked_matrix(data.get("x"), "X")
         z = checked_matrix(data.get("z"), "Z")
+        kernel_scale = checked_scalar(data.get("kernel_scale", -0.5), "Kernel scale")
+        signal_variance = checked_scalar(data.get("signal_variance", 1.0), "Signal variance")
+        if kernel_scale > 0 or signal_variance < 0:
+            raise ValueError("Kernel scale must be non-positive and signal variance must be non-negative.")
     except (ValueError, TypeError) as exc:
         return jsonify(error=str(exc)), 400
 
-    payload = pack_matrix(x) + pack_matrix(z)
+    payload = (pack_matrix(x) + pack_matrix(z) +
+               struct.pack("<f", kernel_scale) + struct.pack("<f", signal_variance))
     if len(payload) != INPUT_BYTES:
         return jsonify(error="Internal input packet length error."), 500
     try:
@@ -98,10 +113,11 @@ def run():
         k = [list(values[r*N:(r+1)*N]) for r in range(N)]
         if not all(math.isfinite(v) for row in k for v in row):
             raise ValueError("FPGA returned a non-finite value.")
-        ref = reference_kernel(x, z)
+        ref = reference_kernel(x, z, kernel_scale, signal_variance)
         errors = [[abs(k[r][c] - ref[r][c]) for c in range(N)] for r in range(N)]
         return jsonify(status="complete", x_fp32=x, z_fp32=z, k=k, reference=ref,
                        absolute_error=errors, max_absolute_error=max(map(max, errors)),
+                       kernel_scale=kernel_scale, signal_variance=signal_variance,
                        bytes_sent=len(payload), bytes_received=len(received), baud=baud)
     except serial.SerialException as exc:
         return jsonify(error="Serial connection failed: " + str(exc)), 502
