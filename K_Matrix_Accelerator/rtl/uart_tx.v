@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // 8-N-1 UART transmitter. Sends data least-significant bit first.
 module uart_tx #(
     parameter integer CLKS_PER_BIT = 868
