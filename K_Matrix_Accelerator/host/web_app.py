@@ -115,8 +115,18 @@ def run():
             raise ValueError("FPGA returned a non-finite value.")
         ref = reference_kernel(x, z, kernel_scale, signal_variance)
         errors = [[abs(k[r][c] - ref[r][c]) for c in range(N)] for r in range(N)]
-        return jsonify(status="complete", x_fp32=x, z_fp32=z, k=k, reference=ref,
-                       absolute_error=errors, max_absolute_error=max(map(max, errors)),
+        max_error = max(map(max, errors))
+        # First-release acceptance threshold matches the documented LUT
+        # approximation budget. Receipt of bytes alone is not a pass.
+        tolerance = 0.04
+        validation = "PASS" if max_error <= tolerance else "FAIL"
+        return jsonify(status="complete", validation=validation,
+                       validation_tolerance=tolerance,
+                       validation_message=("FPGA results agree with the Python reference."
+                                           if validation == "PASS" else
+                                           "FPGA returned data, but the numerical result is outside tolerance."),
+                       x_fp32=x, z_fp32=z, k=k, reference=ref,
+                       absolute_error=errors, max_absolute_error=max_error,
                        kernel_scale=kernel_scale, signal_variance=signal_variance,
                        bytes_sent=len(payload), bytes_received=len(received), baud=baud)
     except serial.SerialException as exc:
