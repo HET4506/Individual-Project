@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // Positive finite FP32 adder for non-negative kernel-distance terms.
 // Supports zero and normalized finite operands. Subnormal, NaN and infinity
 // are outside this initial implementation scope. Rounding: ties-to-even.
