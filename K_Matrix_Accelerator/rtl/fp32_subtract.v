@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // FP32 subtraction for finite, normalized IEEE-754 operands.
 // Implements round-to-nearest, ties-to-even.
 // Initial project scope: normal finite values. NaN, infinity and subnormal
@@ -36,6 +38,7 @@ module fp32_subtract (
     reg [24:0] mantissa_rounded;
     reg guard_bit, round_bit, sticky_bit, round_up;
     integer exp_diff;
+    integer norm_i;
 
     always @* begin
         result = 32'b0;
@@ -75,6 +78,7 @@ module fp32_subtract (
         round_bit = 1'b0;
         sticky_bit = 1'b0;
         round_up = 1'b0;
+        norm_i = 0;
 
         if (exp_a == 8'hff || exp_b == 8'hff) begin
             // NaN and infinity are outside the supported numeric domain.
@@ -108,9 +112,19 @@ module fp32_subtract (
                 sign_work = 0;
             end else begin
                 // Normalize left. The leading significand bit is bit 26.
-                while (!magnitude[26] && exp_work > 1) begin
-                    magnitude = magnitude << 1;
-                    exp_work = exp_work - 1'b1;
+                // Fixed iteration bound for synthesis. A normalized
+                // significand can require at most 26 left shifts.
+                for (norm_i = 0; norm_i < 26; norm_i = norm_i + 1) begin
+                    if (!magnitude[26] && exp_work > 1) begin
+                        magnitude = magnitude << 1;
+                        exp_work = exp_work - 1'b1;
+                    end
+                end
+                // The implementation flushes results below the normal
+                // FP32 range rather than emitting an invalid normal number.
+                if (!magnitude[26]) begin
+                    magnitude = 0;
+                    exp_work = 0;
                 end
             end
         end
