@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // 8-N-1 UART receiver. Data is sampled near the centre of each bit.
 module uart_rx #(
     parameter integer CLKS_PER_BIT = 868
