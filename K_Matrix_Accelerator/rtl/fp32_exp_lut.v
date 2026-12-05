@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // Lookup-table approximation of exp(x) for x <= 0.
 // Input domain: -8 <= x <= 0. Values below -8 are mapped to +0.
 // The address is floor(abs(x) * 32), giving 1/32 input spacing.
