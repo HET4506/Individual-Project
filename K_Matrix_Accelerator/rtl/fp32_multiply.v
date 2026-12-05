@@ -56,10 +56,11 @@ module fp32_multiply (
             if (rounded_sig[24]) begin
                 rounded_sig = rounded_sig >> 1;
                 exponent_work = exponent_work + 1'b1;
+                exp_calc = exp_calc + 1;
             end
-            if (exponent_work >= 9'd255)
+            if (exp_calc >= 255)
                 result = {sign_result, 8'hff, 23'b0};
-            else if (exponent_work == 0 || exponent_work[8])
+            else if (exp_calc <= 0)
                 result = {sign_result, 31'b0};
             else
                 result = {sign_result, exponent_work[7:0], rounded_sig[22:0]};
