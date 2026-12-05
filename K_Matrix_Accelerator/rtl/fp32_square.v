@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 // FP32 squaring unit for finite, normalized IEEE-754 inputs.
 // Implements round-to-nearest, ties-to-even.
 // Zero is supported. Subnormal, infinity and NaN inputs are outside
