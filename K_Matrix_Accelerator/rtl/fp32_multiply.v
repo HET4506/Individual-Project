@@ -12,6 +12,7 @@ module fp32_multiply (
     reg [8:0] exponent_work;
     reg guard_bit, round_bit, sticky_bit, round_up;
     reg sign_result;
+    integer exp_calc;
 
     always @* begin
         result = 32'b0;
@@ -25,6 +26,7 @@ module fp32_multiply (
         sticky_bit = 0;
         round_up = 0;
         sign_result = a[31] ^ b[31];
+        exp_calc = 0;
 
         if (a[30:23] == 0 || b[30:23] == 0) begin
             result = {sign_result, 31'b0};
@@ -33,13 +35,15 @@ module fp32_multiply (
         end else begin
             product = sig_a * sig_b;
             if (product[47]) begin
-                exponent_work = a[30:23] + b[30:23] - 8'd126;
+                exp_calc = a[30:23] + b[30:23] - 126;
+                exponent_work = exp_calc;
                 rounded_sig = {1'b0, product[47:24]};
                 guard_bit = product[23];
                 round_bit = product[22];
                 sticky_bit = |product[21:0];
             end else begin
-                exponent_work = a[30:23] + b[30:23] - 8'd127;
+                exp_calc = a[30:23] + b[30:23] - 127;
+                exponent_work = exp_calc;
                 rounded_sig = {1'b0, product[46:23]};
                 guard_bit = product[22];
                 round_bit = product[21];
@@ -53,9 +57,9 @@ module fp32_multiply (
                 rounded_sig = rounded_sig >> 1;
                 exponent_work = exponent_work + 1'b1;
             end
-            if (exponent_work >= 9'd255)
+            if (exp_calc >= 255)
                 result = {sign_result, 8'hff, 23'b0};
-            else if (exponent_work <= 0)
+            else if (exp_calc <= 0)
                 result = {sign_result, 31'b0};
             else
                 result = {sign_result, exponent_work[7:0], rounded_sig[22:0]};
