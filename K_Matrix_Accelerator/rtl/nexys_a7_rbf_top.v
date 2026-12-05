@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 module nexys_a7_rbf_top #(
     parameter integer CLKS_PER_BIT = 868
 )(
