@@ -76,9 +76,18 @@ module fp32_subtract (
         sticky_bit = 1'b0;
         round_up = 1'b0;
 
-        if (exp_a == 0 || exp_b == 0 || exp_a == 8'hff || exp_b == 8'hff) begin
-            // Special values are outside the initial supported scope.
+        if (exp_a == 8'hff || exp_b == 8'hff) begin
+            // NaN and infinity are outside the supported numeric domain.
             result = 32'b0;
+        end else if (exp_a == 0 && exp_b == 0) begin
+            // Both operands are signed zero/subnormal; subnormals flush to zero.
+            result = 32'b0;
+        end else if (exp_a == 0) begin
+            // 0 - b = -b (subnormal b is also treated as zero).
+            result = {~b[31], b[30:0]};
+        end else if (exp_b == 0) begin
+            // a - 0 = a (subnormal b is treated as zero).
+            result = a;
         end else if (sign_a == sign_b_eff) begin
             magnitude_sum = {1'b0, ext_large} + {1'b0, ext_small_aligned};
             if (magnitude_sum[27]) begin
